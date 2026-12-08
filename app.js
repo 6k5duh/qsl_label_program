@@ -52,6 +52,27 @@
   let importRevision = 0;
   let printPrepared = false;
 
+  let recordKeys = QslIssues.keys(records);
+  let issued = new Map();
+  let currentJob = null;
+  let busy = false;
+  let storageReady = false;
+
+  function previewRecord(r, i) {
+    if (example) return {...r, serial:"SAMPLE " + QslIssues.serial(new Date().getFullYear(), i + 1)};
+    return issued.get(recordKeys[i])?.record || {...r, serial:"발행 예정"};
+  }
+  async function reloadLedger(recover = false) {
+    const state = await QslIssues.read();
+    issued = new Map(state.labels.map(label => [label.key,label]));
+    storageReady = true;
+    if (recover && state.pending) showResult(state.pending);
+    refresh();
+  }
+  function issueError(error) {
+    message("출력 기록을 확인하세요. " + error.message);
+  }
+
   function savePrefs() {
     prefs.model = model;
     try { localStorage.setItem(prefsKey, JSON.stringify(prefs)); }
@@ -116,12 +137,14 @@
     $("list-viewer").hidden = mode !== "list";
     $("preview-title").textContent = mode === "sheet" ? "시트 미리보기" : "교신 목록";
     if (mode === "sheet") {
-      $("paper").replaceChildren(QslSheet.renderPage(visible, cal, {model}));
+      $("paper").replaceChildren(QslSheet.renderPage(visible.map((r,i) => previewRecord(r,first+i)), cal, {model}));
       resizePaper();
     } else {
       const rows = visible.map((r, i) => {
+        const label = !example && issued.get(recordKeys[first+i]);
+        r = label?.record || r;
         const row = document.createElement("tr");
-        for (const text of [first + i + 1, r.call, [r.date, r.time].filter(Boolean).join(" / "), [r.band, r.freq && r.freq + " MHz"].filter(Boolean).join(" / "), r.mode, [r.rstSent || "—", r.rstRcvd || "—"].join(" / ")]) {
+        for (const text of [first + i + 1, r.call, [r.date, r.time].filter(Boolean).join(" / "), [r.band, r.freq && r.freq + " MHz"].filter(Boolean).join(" / "), r.mode, [r.rstSent || "—", r.rstRcvd || "—"].join(" / "), example ? "예제" : label ? "출력 완료" : "미출력", label?.record.serial || "—"]) {
           const cell = row.insertCell();
           cell.textContent = text || "—";
         }
@@ -133,7 +156,7 @@
     $("page-number").textContent = (page + 1) + " / " + pages;
     $("prev").disabled = page === 0;
     $("next").disabled = page === pages - 1;
-    $("print").disabled = !records.length;
+    $("print").disabled = !records.length || busy || (!example && !storageReady);
   }
 
   function loadText(text, name) {
@@ -143,6 +166,7 @@
       return;
     }
     records = imported;
+    recordKeys = QslIssues.keys(records);
     sourceName = name;
     page = 0;
     example = false;
@@ -165,29 +189,109 @@
     }
   }
 
-  function preparePrint(test, cal = correction()) {
+  function printPages(items, test, cal, paperModel = model) {
     const pages = document.createDocumentFragment();
     if (test) {
-      pages.append(QslSheet.renderPage([], cal, {test:true, model}));
+      pages.append(QslSheet.renderPage([], cal, {test:true, model:paperModel}));
     } else {
-      const n = capacity();
-      for (let start = 0; start < records.length; start += n) {
-        pages.append(QslSheet.renderPage(records.slice(start, start + n), cal, {model}));
+      const stock = QslSheet.stocks[paperModel];
+      const n = stock.rows * stock.columns;
+      for (let i = 0; i < items.length; i += n) {
+        pages.append(QslSheet.renderPage(items.slice(i,i+n), cal, {model:paperModel}));
       }
     }
     $("print-pages").replaceChildren(pages);
     printPrepared = true;
-  }
-  function print(test, cal) {
-    preparePrint(test, cal);
     window.print();
   }
-  window.addEventListener("beforeprint", () => { if (!printPrepared) preparePrint(false); });
+  function showResult(job) {
+    currentJob = job;
+    const entries = job.entries;
+    $("job-summary").textContent = job.source + " · 폼텍 " + job.model + " · " + entries.length + "건 · 첫 번호 " + entries[0].record.serial;
+    $("job-error").textContent = "";
+    if (!$("result-dialog").open) $("result-dialog").showModal();
+  }
+  function printJob(job) {
+    printPages(job.entries.map(e => e.record), false, job.cal, job.model);
+  }
+  async function startPrint() {
+    if (busy || !records.length) return;
+    if (example) {
+      printPages(records.map(previewRecord), false, correction());
+      return;
+    }
+    busy = true;
+    refresh();
+    try {
+      const {job, existing} = await QslIssues.reserve(records,recordKeys,sourceName,model,correction());
+      showResult(job);
+      if (!existing) printJob(job);
+    } catch (error) { issueError(error); }
+    finally { busy = false; refresh(); }
+  }
+  async function finishJob(printed) {
+    if (busy || !currentJob) return;
+    busy = true;
+    try {
+      await QslIssues.finish(currentJob.id, printed);
+      currentJob = null;
+      $("result-dialog").close();
+      await reloadLedger();
+      message(printed ? "발행번호와 출력한 라벨 값을 저장했습니다." : "출력을 취소했습니다.");
+    } catch (error) {
+      $("job-error").textContent = error.message;
+      const state = await QslIssues.read().catch(() => null);
+      if (state && state.pending?.id !== currentJob?.id) {
+        $("result-dialog").close(); currentJob = null; await reloadLedger(true);
+      }
+    } finally { busy = false; refresh(); }
+  }
+  $("finish-job").onclick = () => finishJob(true);
+  $("discard-job").onclick = () => finishJob(false);
+  $("retry-job").onclick = async () => {
+    if (busy) return;
+    try {
+      const {pending} = await QslIssues.read();
+      if (pending?.id === currentJob?.id && pending) printJob(pending);
+      else { $("result-dialog").close(); currentJob = null; await reloadLedger(true); }
+    } catch (error) { $("job-error").textContent = error.message; }
+  };
+  $("archive-close").onclick = () => $("archive").close();
+  $("history").onclick = async () => {
+    try {
+      await reloadLedger(true);
+      if ($("result-dialog").open) return;
+      const entries = Array.from(issued.values()).sort((a,b) => b.year-a.year || b.number-a.number);
+      $("archive-label").replaceChildren(...entries.map(e => new Option(e.record.serial + " · " + e.record.call + " · " + e.record.date + " · 출력 " + e.printCount + "회",e.key)));
+      $("archive-summary").textContent = "이 브라우저에 저장한 라벨 " + entries.length + "건";
+      $("load-issued").disabled = !entries.length;
+      $("archive-label").hidden = !entries.length;
+      $("archive").showModal();
+    } catch (error) { issueError(error); }
+  };
+  $("load-issued").onclick = () => {
+    const entry = issued.get($("archive-label").value);
+    if (!entry) return;
+    ++importRevision;
+    records = [entry.record]; recordKeys = [entry.key]; example = false;
+    sourceName = "출력 기록 " + entry.record.serial; page = 0;
+    $("archive").close(); message(""); refresh();
+  };
+  // Keyboard printing uses the same reservation path as the print button.
+  document.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
+      e.preventDefault();
+      if (!document.querySelector("dialog[open]")) startPrint();
+    }
+  });
+  window.addEventListener("beforeprint", () => {
+    if (!printPrepared) $("print-pages").textContent = "발행번호를 부여하려면 작업실의 ‘라벨 인쇄’를 선택하세요.";
+  });
   window.addEventListener("afterprint", () => { $("print-pages").replaceChildren(); printPrepared = false; });
-  $("print").onclick = () => print(false);
-  $("test-print").onclick = () => print(true);
+  $("print").onclick = startPrint;
+  $("test-print").onclick = () => printPages([], true, correction());
   $("calibrate").onclick = () => QslCalibration.open({
-    model, values:correction(), onTestPrint: (cal) => print(true, cal),
+    model, values:correction(), onTestPrint: (cal) => printPages([], true, cal),
     onSave: (cal) => { prefs[model] = cal; savePrefs(); refresh(); }
   });
   $("drop").onclick = () => $("file-input").click();
@@ -219,4 +323,6 @@
   new ResizeObserver(resizePaper).observe($("canvas"));
   window.addEventListener("resize", resizePaper);
   refresh();
+  reloadLedger(true).catch(issueError);
+  window.addEventListener("focus", () => reloadLedger().catch(issueError));
 })();

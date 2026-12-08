@@ -50,7 +50,9 @@
     const destination = element('div', 'qsl-destination');
     const call = element('strong', 'qsl-call', record.call);
     if (record.call.length > 15) call.classList.add('qsl-call-long');
-    destination.append(caption('TO'), call);
+    const top = element('div', 'qsl-top');
+    top.append(caption('TO'), element('b', 'qsl-serial', record.serial || ''));
+    destination.append(top, call);
     label.append(destination);
 
     if (record.date || record.time) {

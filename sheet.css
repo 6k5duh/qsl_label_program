@@ -24,19 +24,24 @@
 .label-sheet .qsl-content {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 1.25mm;
+  justify-content: space-between;
+  gap: 0.35mm;
   box-sizing: border-box;
   height: 100%;
-  padding: 2mm 3mm;
+  padding: 1.5mm 2mm 1.7mm;
   overflow: hidden;
 }
 
-.label-sheet .qsl-destination {
+.label-sheet .qsl-top {
   display: flex;
   align-items: baseline;
-  gap: 1.8mm;
-  padding-bottom: 1mm;
+  justify-content: space-between;
+}
+.label-sheet .qsl-serial {
+  font: bold 9pt/1.15 "Courier New", monospace;
+}
+.label-sheet .qsl-destination {
+  padding-bottom: .6mm;
   border-bottom: 0.22mm solid #555;
 }
 
@@ -49,8 +54,10 @@
 }
 
 .label-sheet .qsl-call {
+  display: block;
+  line-height: 1.06;
   overflow: hidden;
-  font-size: 15pt;
+  font-size: 20pt;
   font-weight: 700;
   letter-spacing: -0.035em;
   white-space: nowrap;
@@ -65,13 +72,13 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 2.8mm;
-  font-size: 9pt;
+  font-size: 10pt;
   font-weight: 600;
 }
 
 .label-sheet .qsl-radio {
   overflow-wrap: anywhere;
-  font-size: 9pt;
+  font-size: 10pt;
 }
 
 .label-sheet .qsl-footer,
@@ -85,7 +92,7 @@
 
 .label-sheet .qsl-footer {
   column-gap: 2mm;
-  font-size: 8pt;
+  font-size: 9pt;
 }
 
 .label-sheet .qsl-reports b + .qsl-caption {

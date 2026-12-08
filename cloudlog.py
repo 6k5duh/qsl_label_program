@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent
 STATIC_FILES = {
     "index.html": "text/html", "style.css": "text/css", "sheet.css": "text/css",
     "calibration.css": "text/css", "cloudlog.css": "text/css",
-    "app.js": "text/javascript", "adif.js": "text/javascript", "sheet.js": "text/javascript",
+    "issues.js": "text/javascript", "app.js": "text/javascript", "adif.js": "text/javascript", "sheet.js": "text/javascript",
     "calibration.js": "text/javascript", "cloudlog-ui.js": "text/javascript",
     "CLOUDLOG.md": "text/plain",
 }
