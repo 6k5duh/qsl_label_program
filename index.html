@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f7f2">
+  <title>QSL Press · 라벨 작업실</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="sheet.css">
+  <link rel="stylesheet" href="calibration.css">
+  <link rel="stylesheet" href="cloudlog.css">
+  <script defer src="adif.js"></script>
+  <script defer src="sheet.js"></script>
+  <script defer src="calibration.js"></script>
+  <script defer src="cloudlog-ui.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<div id="app">
+  <header class="mast"><div class="container mast-inner">
+    <div class="brand" aria-label="QSL Press"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>QSL<span class="brand-light">Press</span></div>
+    <div class="mast-actions"><span class="local"><i></i> 로컬 모드</span><span class="mast-rule"></span><button class="bare help" id="help"><span data-icon="book"></span>사용 안내</button></div>
+  </div></header>
+  <main class="container">
+    <div class="intro">
+      <div><h1>라벨 작업실</h1><p>교신 기록을 QSL 카드용 라벨로 인쇄하세요.</p></div>
+      <div class="print-actions"><button class="btn light" id="test-print"><span data-icon="target"></span>시험 인쇄</button><button class="btn primary" id="print"><span data-icon="printer"></span>라벨 인쇄</button></div>
+    </div>
+    <div class="workbench">
+      <aside class="controls" aria-label="라벨 인쇄 설정">
+        <section class="panel control-card">
+          <h2><span data-icon="database"></span>교신 데이터</h2>
+          <button type="button" class="drop" id="drop">
+            <span class="drop-icon" data-icon="upload"></span>
+            <strong>ADIF 파일 불러오기</strong><span>클릭하거나 .adi · .adif 파일을 놓으세요</span>
+          </button>
+          <input type="file" id="file-input" accept=".adi,.adif" hidden>
+          <button class="cloud-source" id="cloudlog"><span data-icon="server"></span>Cloudlog에서 가져오기<span data-icon="chevron-right"></span></button>
+          <div class="source-line"><span class="source-icon" data-icon="file"></span><div><strong id="source-name"></strong><small id="source-detail"></small></div><button class="icon-btn" id="clear" title="교신 목록 비우기" aria-label="교신 목록 비우기"><span data-icon="x"></span></button></div>
+          <p class="message" role="status" id="status" hidden></p>
+        </section>
+        <section class="panel control-card">
+          <h2><span data-icon="layers"></span>라벨 용지</h2>
+          <label for="stock" class="field-label">폼텍 모델</label>
+          <div class="select-wrap"><select id="stock"><option value="3105">폼텍 3105 · 21칸</option><option value="3106">폼텍 3106 · 24칸</option></select><span data-icon="down"></span></div>
+          <dl class="stats"><div><dt>용지 배열</dt><dd id="array"></dd></div><div><dt>라벨 크기</dt><dd id="label-size"></dd></div></dl>
+        </section>
+        <section class="panel control-card">
+          <h2><span data-icon="sliders"></span>인쇄 위치 보정</h2>
+          <dl class="cal-stats"><div><dt>가로 이동</dt><dd id="read-x"></dd></div><div><dt>세로 이동</dt><dd id="read-y"></dd></div><div><dt>열 간격 보정</dt><dd id="read-dx"></dd></div><div><dt>행 간격 보정</dt><dd id="read-dy"></dd></div></dl>
+          <button class="btn wide light" id="calibrate"><span data-icon="settings"></span>보정값 조정</button>
+        </section>
+      </aside>
+      <section class="panel preview" aria-label="인쇄 미리보기">
+        <div class="preview-head"><h2><span data-icon="layout"></span><span id="preview-title">시트 미리보기</span></h2>
+          <div class="view-tabs" role="group" aria-label="보기 방식"><button id="sheet-view" aria-pressed="true" title="시트 보기"><span data-icon="grid"></span><span>시트</span></button><button id="list-view" aria-pressed="false" title="교신 목록 보기"><span data-icon="list"></span><span>목록</span></button></div>
+        </div>
+        <div id="sheet-viewer">
+          <div class="canvas-tools"><span class="stock-chip"><i></i><span id="stock-code"></span></span><span class="paper-type">A4 <span> / </span> 210 × 297 mm</span></div>
+          <div id="canvas" class="canvas">
+            <div class="paper-wrap" id="paper-wrap"><div class="dimension horizontal"><span>210 mm</span></div><div class="dimension vertical"><span>297 mm</span></div><div id="paper"></div></div>
+          </div>
+        </div>
+        <div id="list-viewer" hidden><div class="table-scroll"><table><thead><tr><th>No.</th><th>상대국</th><th>일자 / UTC</th><th>밴드 / 주파수</th><th>모드</th><th>TX / RX</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+        <footer class="preview-foot"><span id="page-count"></span><div class="pager"><button class="icon-btn" id="prev" aria-label="이전 시트"><span data-icon="chevron-left"></span></button><span id="page-number"></span><button class="icon-btn" id="next" aria-label="다음 시트"><span data-icon="chevron-right"></span></button></div></footer>
+      </section>
+    </div>
+  </main>
+  <dialog id="guide" class="guide">
+    <div class="guide-head"><h2>사용 안내</h2><button class="icon-btn" id="guide-close" aria-label="닫기"><span data-icon="x"></span></button></div>
+    <ol><li><strong>교신 기록 가져오기</strong><p>LOG4OM이나 Cloudlog에서 내보낸 ADIF 파일을 불러오세요. NAS의 DB를 사용하려면 ‘Cloudlog에서 가져오기’를 선택하세요.</p></li><li><strong>포장지의 모델 번호 확인하기</strong><p>폼텍 3105는 21칸, 3106은 24칸입니다. 한 칸에 교신 한 건이 들어가며, 나머지 교신은 다음 장으로 이어집니다.</p></li><li><strong>일반 A4에 시험 인쇄하기</strong><p>A4 세로, 실제 크기(100%), 여백 없음으로 설정하고 머리글·바닥글을 끄세요. 출력물과 라벨지를 겹쳐 칼선 위치를 비교하세요.</p></li><li><strong>밀림 보정 후 라벨 인쇄하기</strong><p>첫 행부터 어긋나면 ‘세로 이동’, 아래로 갈수록 밀리면 ‘행 간격 보정’을 조정하세요. 보정값은 현재 브라우저에 용지 모델별로 저장됩니다.</p></li></ol>
+  </dialog>
+</div>
+<div id="print-pages"></div>
+</body>
+</html>
