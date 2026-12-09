@@ -126,7 +126,7 @@
     const cal = correction();
     $("stock").value = model;
     $("source-name").textContent = sourceName || "교신 파일 없음";
-    $("source-detail").textContent = sourceName ? records.length.toLocaleString("ko-KR") + "건" + (example ? " · 예제 데이터" : " · 교신 기록") : "ADIF 또는 Cloudlog에서 가져오세요";
+    $("source-detail").textContent = sourceName ? records.length.toLocaleString("ko-KR") + "건" + (example ? " · 예제 데이터" : " · 교신 기록") : "ADIF 또는 Wavelog에서 가져오세요";
     $("clear").disabled = !sourceName;
     $("array").textContent = stock.columns + "열 × " + stock.rows + "행";
     $("label-size").textContent = stock.width + " × " + stock.height + " mm";
@@ -168,6 +168,10 @@
 
   async function loadText(text, name) {
     const {records: imported, warnings} = QslAdif.parseAdif(text);
+    return loadRecords(imported, name, warnings);
+  }
+
+  async function loadRecords(imported, name, warnings = []) {
     if (!imported.length) {
       message((warnings.join(" ") || "교신 기록을 찾지 못했습니다.") + " 현재 목록을 유지합니다.");
       return;
@@ -318,8 +322,8 @@
     $("drop").classList.remove("dragging");
     addFiles(Array.from(event.dataTransfer.files));
   };
-  $("cloudlog").onclick = () => QslCloudlog.open({
-    onImport: loadText
+  $("wavelog").onclick = () => QslWavelog.open({
+    onImport: loadRecords
   });
   $("clear").onclick = async () => {
     ++importRevision;

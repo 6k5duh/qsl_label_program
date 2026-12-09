@@ -8,11 +8,12 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="sheet.css">
   <link rel="stylesheet" href="calibration.css">
-  <link rel="stylesheet" href="cloudlog.css">
+  <link rel="stylesheet" href="wavelog.css">
   <script defer src="adif.js"></script>
   <script defer src="sheet.js"></script>
   <script defer src="calibration.js"></script>
-  <script defer src="cloudlog-ui.js"></script>
+  <script defer src="wavelog-api.js"></script>
+  <script defer src="wavelog-ui.js"></script>
   <script defer src="issues.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -36,7 +37,7 @@
             <strong>ADIF 파일 불러오기</strong><span>클릭하거나 .adi · .adif 파일을 놓으세요</span>
           </button>
           <input type="file" id="file-input" accept=".adi,.adif" multiple hidden>
-          <button class="cloud-source" id="cloudlog"><span data-icon="server"></span>Cloudlog에서 가져오기<span data-icon="chevron-right"></span></button>
+          <button class="cloud-source" id="wavelog"><span data-icon="server"></span>Wavelog에서 가져오기<span data-icon="chevron-right"></span></button>
           <div class="source-line"><span class="source-icon" data-icon="file"></span><div><strong id="source-name"></strong><small id="source-detail"></small></div><button class="icon-btn" id="clear" title="현재 인쇄 대기열 전체 비우기" aria-label="현재 인쇄 대기열 전체 비우기"><span data-icon="x"></span></button></div>
           <p class="message" role="status" id="status" hidden></p>
         </section>
@@ -81,7 +82,7 @@
   </dialog>
   <dialog id="guide" class="guide">
     <div class="guide-head"><h2>사용 안내</h2><button class="icon-btn" id="guide-close" aria-label="닫기"><span data-icon="x"></span></button></div>
-    <ol><li><strong>교신 기록 가져오기</strong><p>LOG4OM이나 Cloudlog에서 내보낸 ADIF 파일을 불러오세요. NAS의 DB를 사용하려면 ‘Cloudlog에서 가져오기’를 선택하세요.</p></li><li><strong>포장지의 모델 번호 확인하기</strong><p>폼텍 3105는 21칸, 3106은 24칸입니다. ADIF나 Cloudlog에서 교신을 모아 한 장이 채워지면 인쇄하세요. 남은 교신은 다음 인쇄를 위해 대기열에 저장됩니다.</p></li><li><strong>일반 A4에 시험 인쇄하기</strong><p>A4 세로, 실제 크기(100%), 여백 없음으로 설정하고 머리글·바닥글을 끄세요. 출력물과 라벨지를 겹쳐 칼선 위치를 비교하세요.</p></li><li><strong>밀림 보정 후 라벨 인쇄하기</strong><p>첫 행부터 어긋나면 ‘세로 이동’, 아래로 갈수록 밀리면 ‘행 간격 보정’을 조정하세요. 보정값은 현재 브라우저에 용지 모델별로 저장됩니다.</p></li></ol>
+    <ol><li><strong>교신 기록 가져오기</strong><p>LOG4OM이나 Wavelog에서 내보낸 ADIF 파일을 불러오세요. NAS의 교신을 바로 조회하려면 ‘Wavelog에서 가져오기’를 선택하세요.</p></li><li><strong>포장지의 모델 번호 확인하기</strong><p>폼텍 3105는 21칸, 3106은 24칸입니다. ADIF나 Wavelog에서 교신을 모아 한 장이 채워지면 인쇄하세요. 남은 교신은 다음 인쇄를 위해 대기열에 저장됩니다.</p></li><li><strong>일반 A4에 시험 인쇄하기</strong><p>A4 세로, 실제 크기(100%), 여백 없음으로 설정하고 머리글·바닥글을 끄세요. 출력물과 라벨지를 겹쳐 칼선 위치를 비교하세요.</p></li><li><strong>밀림 보정 후 라벨 인쇄하기</strong><p>첫 행부터 어긋나면 ‘세로 이동’, 아래로 갈수록 밀리면 ‘행 간격 보정’을 조정하세요. 보정값은 현재 브라우저에 용지 모델별로 저장됩니다.</p></li></ol>
   </dialog>
 </div>
 <div id="print-pages"></div>

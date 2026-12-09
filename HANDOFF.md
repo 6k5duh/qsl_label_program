@@ -1,11 +1,11 @@
 # QSL Press 개발 인수인계
 
-QSL Press는 아마추어 무선 교신 한 건을 QSL 카드용 라벨 한 칸에 인쇄한다. ADIF 파일과 NAS의 Cloudlog 조회 결과가 같은 출력 경로를 사용한다. 한 시트가 채워질 때마다 인쇄할 수 있고 남은 교신은 다음 작업으로 이어진다.
+QSL Press는 아마추어 무선 교신 한 건을 QSL 카드용 라벨 한 칸에 인쇄한다. ADIF 파일과 NAS의 Wavelog 조회 결과가 같은 출력 경로를 사용한다. 한 시트가 채워질 때마다 인쇄할 수 있고 남은 교신은 다음 작업으로 이어진다.
 
 ## 작업 시작
 
 - 최신 `main`을 받아 Chrome 또는 Edge로 `index.html`을 열면 ADIF 가져오기와 인쇄를 사용할 수 있다. 프런트엔드는 빌드 없이 실행된다. [사용 안내](README.md)
-- Cloudlog까지 확인하려면 인쇄할 PC에 Python 의존성을 설치하고 DB 연결을 설정한 뒤 `python cloudlog.py`를 실행한다. 기본 작업실 주소는 `http://127.0.0.1:8765/`이다. 같은 주소에서 ADIF도 열 수 있다. [NAS 연결 설정](CLOUDLOG.md)
+- Wavelog는 브라우저에서 지정된 NAS의 API v2로 직접 조회한다. 기존 로컬 작업실 주소를 계속 쓰려면 `python wavelog.py`로 정적 파일 서버를 실행한다. 기본 주소는 `http://127.0.0.1:8765/`이다. [NAS 연결 설정](WAVELOG.md)
 - 현재 라벨은 왼쪽 위에 `TO`, 그 아래에 상대국 호출부호, 오른쪽 위에 발행번호를 배치한다. 샘플 PDF는 3105 첫 칸에 가상 교신 한 건을 담고 있다. [라벨 이미지](samples/qsl-3105.png) · [A4 인쇄 샘플](samples/qsl-3105.pdf)
 
 ## 변경할 파일 찾기
@@ -13,7 +13,7 @@ QSL Press는 아마추어 무선 교신 한 건을 QSL 카드용 라벨 한 칸�
 | 작업 | 파일과 진입점 |
 | --- | --- |
 | ADIF·ADI 입력 | [adif.js](adif.js)의 `decodeAdif`, `parseAdif`. 태그의 선언 길이만큼 값을 읽고 날짜·UTC 시각·주파수 등 표시값을 만든다. |
-| NAS 교신 조회 | [cloudlog.py](cloudlog.py)가 스테이션과 UTC 기간으로 읽기 전용 조회 후 ADIF를 반환한다. [cloudlog-ui.js](cloudlog-ui.js)가 결과를 기존 가져오기 경로에 넘긴다. 로컬 서버에서 새 정적 파일을 제공하려면 `STATIC_FILES`도 확인한다. |
+| NAS 교신 조회 | [wavelog-api.js](wavelog-api.js)가 고정 HTTPS 주소에서 station·qso를 조회하고 ADIF 응답을 해석한다. [wavelog-ui.js](wavelog-ui.js)가 토큰 입력과 결과 전달을 담당한다. [wavelog.py](wavelog.py)는 선택적 로컬 서버이며 새 정적 파일을 제공할 때는 `STATIC_FILES`를 확인한다. |
 | 용지·라벨·프린터 보정 | [sheet.js](sheet.js)의 `stocks`, `position`, `renderPage`와 [sheet.css](sheet.css)가 미리보기와 인쇄의 공통 배치를 결정한다. [calibration.js](calibration.js)가 이동량과 간격 보정을 입력받는다. |
 | 발행번호·출력 기록 | [issues.js](issues.js)의 `keys`, `enqueue`, `reserve`, `finish`가 교신 식별, 대기열 추가, 채워진 시트의 번호 예약, 완료·취소를 담당한다. |
 | 화면·출력 흐름 | [index.html](index.html)과 [app.js](app.js). `startPrint`에서 번호를 예약하고 `printPages`에서 용지별로 페이지를 나눈다. `finishJob`에서 사용자가 확인한 결과를 저장한다. |
@@ -31,14 +31,14 @@ QSL Press는 아마추어 무선 교신 한 건을 QSL 카드용 라벨 한 칸�
 | 출력 완료 | 사용자가 완료를 누르면 `labels`에 교신 키, 발행 연도·번호, 인쇄 당시의 값, 최초·최근 출력 시각과 횟수를 저장하고 대기 작업을 해제한다. |
 | 취소·재출력 | 취소하면 대기 작업을 해제해 미확정 번호를 다시 쓸 수 있다. 이미 발행한 교신은 저장된 값과 번호로 재출력하고, 완료 시 횟수를 늘린다. |
 
-**교신 식별과 저장 범위.** 교신 키는 상대국·내 호출부호·날짜·시각·밴드(없으면 주파수)·모드와 동일 조건의 등장 순서로 만든다. 이 규칙을 바꾸면 기존 기록과의 대조에 영향을 준다. 발행 기록은 해당 브라우저 프로필과 작업실 주소에 귀속되며 Cloudlog DB에는 쓰지 않는다. ADIF와 NAS에서 같은 발행 이력을 쓰려면 두 소스를 같은 작업실에서 연다. 사이트 데이터를 지우면 출력 기록도 삭제된다.
+**교신 식별과 저장 범위.** 교신 키는 상대국·내 호출부호·날짜·시각·밴드(없으면 주파수)·모드와 동일 조건의 등장 순서로 만든다. 이 규칙을 바꾸면 기존 기록과의 대조에 영향을 준다. 발행 기록은 해당 브라우저 프로필과 작업실 주소에 귀속되며 Wavelog DB에는 쓰지 않는다. ADIF와 NAS에서 같은 발행 이력을 쓰려면 두 소스를 같은 작업실에서 연다. 사이트 데이터를 지우면 출력 기록도 삭제된다.
 
 ## 변경 후 검증
 
-저장소 루트에서 다음 두 명령을 실행한다. 저장소에는 ADIF·용지 배치 JavaScript 테스트 9개와 Cloudlog Python 테스트 7개가 있다.
+저장소 루트에서 다음 두 명령을 실행한다. JavaScript 테스트는 ADIF·용지 배치 및 Wavelog API 응답 처리를, Python 테스트는 로컬 작업실 구동을 확인한다.
 
 ```sh
-node --test tests/adif.test.cjs tests/sheet.test.cjs
+node --test tests/adif.test.cjs tests/sheet.test.cjs tests/wavelog.test.cjs
 python -m unittest discover -s tests
 ```
 
@@ -55,6 +55,6 @@ python -m unittest discover -s tests
 
 ## 검증 현황과 다음 확인
 
-Chromium에서 A4 PDF의 칸 위치와 페이지 넘김, 출력 취소·복구·재출력, 연간 9999 한도와 새해 순번 초기화를 확인했다. 테스트용 MariaDB에서는 스테이션·UTC 기간으로 조회한 교신이 라벨로 들어가는 흐름을 확인했다.
+Chromium에서 A4 PDF의 칸 위치와 페이지 넘김, 출력 취소·복구·재출력, 연간 9999 한도와 새해 순번 초기화를 확인했다. 지정된 NAS의 공개 API v2 상태 응답을 확인했다. 인증 조회와 대기열 연결은 모의 Wavelog 응답으로 검증한다.
 
-실제 장비에서 남은 확인은 두 가지다. 첫째, 사용할 프린터에서 일반 A4 시험 출력물을 라벨지와 겹쳐 첫 행과 마지막 행의 세로 오차를 mm로 기록한다. 둘째, 사용자의 NAS에서 읽기 전용 계정으로 스테이션 하나와 하루를 조회해 Cloudlog 원본의 호출부호·UTC 시각·주파수를 미리보기와 대조한다.
+실제 장비에서 남은 확인은 두 가지다. 첫째, 사용할 프린터에서 일반 A4 시험 출력물을 라벨지와 겹쳐 첫 행과 마지막 행의 세로 오차를 mm로 기록한다. 둘째, 사용자의 NAS에서 API v2 읽기 토큰으로 스테이션 하나와 하루를 조회해 Wavelog 원본의 호출부호·UTC 시각·주파수를 미리보기와 대조한다.
