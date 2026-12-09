@@ -138,7 +138,7 @@
         if (!Number.isSafeInteger(result.count) || result.count < 1 || typeof result.adif !== "string" || !result.adif.trim()) {
           throw new Error("교신 기록을 읽을 수 없습니다. Cloudlog 연결 설정을 확인하세요.");
         }
-        onImport(result.adif, sourceName);
+        await onImport(result.adif, sourceName);
         dialog.close();
       } catch (error) {
         if (dialog.open) say(error.message);

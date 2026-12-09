@@ -65,6 +65,13 @@
   async function reloadLedger(recover = false) {
     const state = await QslIssues.read();
     issued = new Map(state.labels.map(label => [label.key,label]));
+    if (state.queue) {
+      records = state.queue.map(e => e.record);
+      recordKeys = state.queue.map(e => e.key);
+      const sources = new Set(state.queue.map(e => e.source));
+      sourceName = sources.size > 1 ? "인쇄 대기열" : state.queue[0]?.source || "";
+      example = false;
+    }
     storageReady = true;
     if (recover && state.pending) showResult(state.pending);
     refresh();
@@ -108,14 +115,10 @@
     $("list-viewer").style.setProperty("--list-height", $("sheet-viewer").offsetHeight + "px");
   }
 
-  function capacity() {
-    const stock = QslSheet.stocks[model];
-    return stock.rows * stock.columns;
-  }
-
   function refresh() {
     const stock = QslSheet.stocks[model];
-    const n = capacity();
+    const plan = QslSheet.batchPlan(model, example ? 0 : records.length);
+    const n = plan.capacity;
     const pages = Math.max(1, Math.ceil(records.length / n));
     page = Math.min(Math.max(0, page), pages - 1);
     const first = page * n;
@@ -153,39 +156,42 @@
       $("rows").replaceChildren(...rows);
     }
     $("page-count").textContent = records.length ? "현재 시트 " + visible.length + "건 · 전체 " + records.length.toLocaleString("ko-KR") + "건" : "교신 기록 없음";
+    if (!example && visible.length && visible.length < n) $("page-count").textContent += " · 인쇄 대기";
     $("page-number").textContent = (page + 1) + " / " + pages;
     $("prev").disabled = page === 0;
     $("next").disabled = page === pages - 1;
-    $("print").disabled = !records.length || busy || (!example && !storageReady);
+    $("print-progress").textContent = plan.sheets
+      ? "인쇄 가능 " + plan.sheets + "장 (" + plan.printable + "건) · 남는 교신 " + plan.remainder + "건"
+      : (example ? "예제 미리보기 · 실제 교신 " + n + "건 필요" : "한 장에 " + n + "건 · " + (n - plan.remainder) + "건 더 필요");
+    $("print").disabled = !plan.sheets || busy || !storageReady;
   }
 
-  function loadText(text, name) {
+  async function loadText(text, name) {
     const {records: imported, warnings} = QslAdif.parseAdif(text);
     if (!imported.length) {
       message((warnings.join(" ") || "교신 기록을 찾지 못했습니다.") + " 현재 목록을 유지합니다.");
       return;
     }
-    records = imported;
-    recordKeys = QslIssues.keys(records);
-    sourceName = name;
+    const keys = QslIssues.keys(imported);
+    const added = await QslIssues.enqueue(imported.map((record,i) => ({key:keys[i],record,source:name})));
     page = 0;
-    example = false;
-    refresh();
-    message(warnings.join(" "));
+    await reloadLedger();
+    const skipped = imported.length - added;
+    if (skipped) warnings.push("대기 중이거나 이미 출력한 교신 " + skipped + "건을 건너뛰었습니다.");
+    message([added + "건을 대기열에 추가했습니다.", ...warnings].join(" "));
   }
 
-  async function readFile(file) {
+  async function readFile(file, request) {
     if (!file) return;
-    const request = ++importRevision;
     if (!/\.(adi|adif)$/i.test(file.name)) {
       message(".adi 또는 .adif 파일을 선택하세요.");
       return;
     }
     try {
       const data = await file.arrayBuffer();
-      if (request === importRevision) loadText(QslAdif.decodeAdif(data), file.name);
-    } catch {
-      if (request === importRevision) message("파일을 읽지 못했습니다. 파일을 다시 선택하세요.");
+      if (request === importRevision) await loadText(QslAdif.decodeAdif(data), file.name);
+    } catch (error) {
+      if (request === importRevision) issueError(error);
     }
   }
 
@@ -194,8 +200,8 @@
     if (test) {
       pages.append(QslSheet.renderPage([], cal, {test:true, model:paperModel}));
     } else {
-      const stock = QslSheet.stocks[paperModel];
-      const n = stock.rows * stock.columns;
+      const {capacity:n, sheets, remainder} = QslSheet.batchPlan(paperModel, items.length);
+      if (!sheets || remainder) throw new Error("모든 칸이 채워진 용지만 인쇄할 수 있습니다.");
       for (let i = 0; i < items.length; i += n) {
         pages.append(QslSheet.renderPage(items.slice(i,i+n), cal, {model:paperModel}));
       }
@@ -208,25 +214,24 @@
     currentJob = job;
     const entries = job.entries;
     $("job-summary").textContent = job.source + " · 폼텍 " + job.model + " · " + entries.length + "건 · 첫 번호 " + entries[0].record.serial;
-    $("job-error").textContent = "";
+    const incomplete = QslSheet.batchPlan(job.model, entries.length).remainder > 0;
+    $("retry-job").disabled = incomplete;
+    $("job-error").textContent = incomplete
+      ? "이전 버전의 미완성 시트입니다. 이미 인쇄했다면 완료를, 인쇄 전이면 출력 취소를 눌러 대기열로 옮기세요." : "";
     if (!$("result-dialog").open) $("result-dialog").showModal();
   }
   function printJob(job) {
     printPages(job.entries.map(e => e.record), false, job.cal, job.model);
   }
   async function startPrint() {
-    if (busy || !records.length) return;
-    if (example) {
-      printPages(records.map(previewRecord), false, correction());
-      return;
-    }
+    if (busy || example || !storageReady || !QslSheet.batchPlan(model, records.length).sheets) return;
     busy = true;
     refresh();
     try {
-      const {job, existing} = await QslIssues.reserve(records,recordKeys,sourceName,model,correction());
+      const {job, existing} = await QslIssues.reserve(recordKeys,sourceName,model,correction());
       showResult(job);
       if (!existing) printJob(job);
-    } catch (error) { issueError(error); }
+    } catch (error) { issueError(error); await reloadLedger(true).catch(issueError); }
     finally { busy = false; refresh(); }
   }
   async function finishJob(printed) {
@@ -269,13 +274,15 @@
       $("archive").showModal();
     } catch (error) { issueError(error); }
   };
-  $("load-issued").onclick = () => {
+  $("load-issued").onclick = async () => {
     const entry = issued.get($("archive-label").value);
     if (!entry) return;
-    ++importRevision;
-    records = [entry.record]; recordKeys = [entry.key]; example = false;
-    sourceName = "출력 기록 " + entry.record.serial; page = 0;
-    $("archive").close(); message(""); refresh();
+    try {
+      const added = await QslIssues.enqueue([{key:entry.key,record:entry.record,source:"재출력"}], true);
+      $("archive").close();
+      await reloadLedger();
+      message(added ? entry.record.serial + " 라벨을 재출력 대기열에 추가했습니다." : "이미 대기 중인 라벨입니다.");
+    } catch (error) { issueError(error); }
   };
   // Keyboard printing uses the same reservation path as the print button.
   document.addEventListener("keydown", e => {
@@ -295,8 +302,13 @@
     onSave: (cal) => { prefs[model] = cal; savePrefs(); refresh(); }
   });
   $("drop").onclick = () => $("file-input").click();
+  let imports = Promise.resolve();
+  function addFiles(files) {
+    const revision = importRevision;
+    for (const file of files) imports = imports.then(() => readFile(file, revision));
+  }
   $("file-input").onchange = (event) => {
-    readFile(event.target.files[0]);
+    addFiles(Array.from(event.target.files));
     event.target.value = "";
   };
   $("drop").ondragover = (event) => { event.preventDefault(); $("drop").classList.add("dragging"); };
@@ -304,14 +316,17 @@
   $("drop").ondrop = (event) => {
     event.preventDefault();
     $("drop").classList.remove("dragging");
-    readFile(event.dataTransfer.files[0]);
+    addFiles(Array.from(event.dataTransfer.files));
   };
   $("cloudlog").onclick = () => QslCloudlog.open({
-    onImport: (adif, name) => { ++importRevision; loadText(adif, name); }
+    onImport: loadText
   });
-  $("clear").onclick = () => {
-    ++importRevision; records = []; example = false; sourceName = ""; page = 0;
-    message(""); refresh();
+  $("clear").onclick = async () => {
+    ++importRevision;
+    try {
+      await QslIssues.clearQueue();
+      page = 0; message(""); await reloadLedger();
+    } catch (error) { issueError(error); }
   };
   $("stock").onchange = (event) => { model = event.target.value; page = 0; savePrefs(); refresh(); };
   $("next").onclick = () => { page++; refresh(); };

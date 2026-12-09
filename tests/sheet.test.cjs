@@ -40,3 +40,15 @@ test('detect when the full die-cut area overflows the A4 page', () => {
   assert.equal(sheet.fitsPage({ x: 6.5 }, '3105'), true);
   assert.equal(sheet.fitsPage({ x: 6.6 }, '3105'), false);
 });
+
+test('only full sheets are printable, and the remaining contacts stay queued', () => {
+  for (const [model, capacity] of [['3105', 21], ['3106', 24]]) {
+    for (const count of [0, 1, capacity - 1, capacity, capacity + 1, capacity * 2, capacity * 2 + 1]) {
+      const plan = sheet.batchPlan(model, count);
+      assert.equal(plan.capacity, capacity);
+      assert.equal(plan.remainder, count % capacity);
+      assert.equal(plan.printable, count - plan.remainder);
+      assert.equal(plan.sheets, plan.printable / capacity);
+    }
+  }
+});

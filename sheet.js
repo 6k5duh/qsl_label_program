@@ -13,6 +13,14 @@
     }),
   });
 
+  function batchPlan(model, count) {
+    const stock = stocks[model];
+    const capacity = stock.columns * stock.rows;
+    const sheets = Math.floor(count / capacity);
+    const printable = sheets * capacity;
+    return {capacity, sheets, printable, remainder:count - printable};
+  }
+
   function correction(value) {
     const number = Number(value);
     return Number.isFinite(number) ? number : 0;
@@ -117,7 +125,7 @@
     return sheet;
   }
 
-  const api = Object.freeze({ stock: stocks['3105'], stocks, position, fitsPage, renderPage });
+  const api = Object.freeze({ stock: stocks['3105'], stocks, batchPlan, position, fitsPage, renderPage });
   globalThis.QslSheet = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

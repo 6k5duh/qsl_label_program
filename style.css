@@ -112,3 +112,5 @@ th:first-child,td:first-child {padding-left:18px}td:nth-child(2) {font-weight:70
 .job-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px;margin-top:16px}
 #archive select {width:100%;padding:7px}
 @media print {dialog,dialog::backdrop {display:none!important}}
+
+.queue-progress {margin-top:10px;font-size:12px;color:var(--ink);font-weight:600}
