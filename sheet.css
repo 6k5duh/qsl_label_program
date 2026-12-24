@@ -32,6 +32,11 @@
   overflow: hidden;
 }
 
+.label-sheet[data-model="3106"] .qsl-content {
+  gap: 0.25mm;
+  padding: 1.2mm 2mm 1.3mm;
+}
+
 .label-sheet .qsl-top {
   display: flex;
   align-items: baseline;
@@ -59,13 +64,22 @@
   overflow: hidden;
   font-size: 20pt;
   font-weight: 700;
+  font-variant-numeric: tabular-nums slashed-zero;
   letter-spacing: -0.035em;
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
+.label-sheet .qsl-call-md {
+  font-size: 16.5pt;
+}
+
+.label-sheet .qsl-call-lg {
+  font-size: 13.5pt;
+}
+
+.label-sheet .qsl-call-xl,
 .label-sheet .qsl-call-long {
-  font-size: 10pt;
+  font-size: 11pt;
 }
 
 .label-sheet .qsl-when {
@@ -79,6 +93,11 @@
 .label-sheet .qsl-radio {
   overflow-wrap: anywhere;
   font-size: 10pt;
+}
+
+.label-sheet[data-model="3106"] .qsl-when,
+.label-sheet[data-model="3106"] .qsl-radio {
+  font-size: 9.5pt;
 }
 
 .label-sheet .qsl-footer,
@@ -103,6 +122,68 @@
   min-width: 0;
   margin-left: auto;
   overflow-wrap: anywhere;
+}
+
+.label-sheet .qsl-test-bar {
+  position: absolute;
+  top: 5mm;
+  left: 8mm;
+  right: 8mm;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4mm;
+  font-size: 7pt;
+  line-height: 1.1;
+}
+
+.label-sheet .qsl-test-bar-bottom {
+  top: auto;
+  bottom: 5mm;
+}
+
+.label-sheet .qsl-test-meta {
+  font-family: "Courier New", monospace;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.label-sheet .qsl-ruler {
+  flex: none;
+  width: 100mm;
+}
+
+.label-sheet .qsl-ruler-labels {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 0.4mm;
+  font-family: "Courier New", monospace;
+  font-size: 6.5pt;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.label-sheet .qsl-ruler-track {
+  display: flex;
+  width: 100mm;
+  height: 2.2mm;
+  box-sizing: border-box;
+  border-right: 0.2mm solid #222;
+  border-bottom: 0.2mm solid #222;
+}
+
+.label-sheet .qsl-ruler-seg {
+  display: block;
+  flex: 1;
+  align-self: flex-end;
+  height: 1.2mm;
+  box-sizing: border-box;
+  border-left: 0.16mm solid #222;
+}
+
+.label-sheet .qsl-ruler-seg.qsl-ruler-major {
+  height: 2.2mm;
+  border-left-width: 0.2mm;
 }
 
 .label-sheet .qsl-target {
@@ -202,10 +283,24 @@
   }
 
   #print-pages > .label-sheet {
+    color: #000;
     break-inside: avoid;
     break-after: page;
     box-shadow: none;
     transform: none;
+  }
+
+  #print-pages > .label-sheet .qsl-caption {
+    color: #000;
+  }
+
+  #print-pages > .label-sheet .qsl-destination,
+  #print-pages > .label-sheet .qsl-target,
+  #print-pages > .label-sheet .qsl-cross::before,
+  #print-pages > .label-sheet .qsl-cross::after,
+  #print-pages > .label-sheet .qsl-ruler-track,
+  #print-pages > .label-sheet .qsl-ruler-seg {
+    border-color: #000;
   }
 
   #print-pages > .label-sheet:last-child {

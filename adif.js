@@ -43,6 +43,56 @@
     };
   }
 
+  const boundaryTag = /\s*(?:<\s*[a-z][a-z0-9_]*\s*(?::\s*\d+\s*(?::\s*[a-z]\s*)?)?>|$)/iy;
+
+  function utf8ByteLength(codePoint) {
+    if (codePoint <= 0x7f) return 1;
+    if (codePoint <= 0x7ff) return 2;
+    if (codePoint <= 0xffff) return 3;
+    return 4;
+  }
+
+  function isTagBoundary(text, pos) {
+    boundaryTag.lastIndex = pos;
+    return boundaryTag.test(text);
+  }
+
+  function resolveFieldEnd(text, start, declared) {
+    let charEnd = start;
+    let charRem = declared;
+    let hasNonAscii = false;
+    while (charRem > 0 && charEnd < text.length) {
+      const cp = text.codePointAt(charEnd);
+      if (cp > 0x7f) hasNonAscii = true;
+      charEnd += cp > 0xffff ? 2 : 1;
+      charRem--;
+    }
+    if (!hasNonAscii) return charRem === 0 ? charEnd : -1;
+
+    // Some exporters (e.g. PHP/Wavelog, WSJT-X) write UTF-8 byte lengths in <TAG:N>
+    // instead of Unicode character counts. Check which ending aligns with the next tag.
+    let byteEnd = start;
+    let byteRem = declared;
+    while (byteRem > 0 && byteEnd < text.length) {
+      const cp = text.codePointAt(byteEnd);
+      const bytes = utf8ByteLength(cp);
+      if (bytes > byteRem) break;
+      byteEnd += cp > 0xffff ? 2 : 1;
+      byteRem -= bytes;
+    }
+
+    const charOk = charRem === 0;
+    const byteOk = byteRem === 0;
+    if (!charOk && !byteOk) return -1;
+    if (byteOk && byteEnd !== charEnd) {
+      const byteBoundary = isTagBoundary(text, byteEnd);
+      const charBoundary = charOk && isTagBoundary(text, charEnd);
+      if (byteBoundary && (!charBoundary || byteEnd < charEnd)) return byteEnd;
+      if (!charOk) return byteEnd;
+    }
+    return charOk ? charEnd : byteEnd;
+  }
+
   function parseAdif(text) {
     const tag = /<\s*([a-z][a-z0-9_]*)\s*(?::\s*(\d+)\s*(?::\s*[a-z]\s*)?)?>/gi;
     const records = [];
@@ -70,16 +120,11 @@
         continue;
       }
 
-      // ADI lengths count characters. Keep CR/LF untouched and consume a
-      // supplementary Unicode character as one character in extended exports.
+      // ADI lengths count characters, or UTF-8 bytes in some exporters.
+      // Keep CR/LF untouched and consume supplementary Unicode characters intact.
       const start = tag.lastIndex;
-      let end = start;
-      let remaining = Number(match[2]);
-      while (remaining > 0 && end < text.length) {
-        end += text.codePointAt(end) > 0xffff ? 2 : 1;
-        remaining--;
-      }
-      if (remaining > 0) {
+      const end = resolveFieldEnd(text, start, Number(match[2]));
+      if (end < 0) {
         warnings.push(`${name} 값이 선언된 길이보다 짧아 마지막 기록을 제외했습니다.`);
         hasFields = false;
         break;

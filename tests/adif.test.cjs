@@ -57,3 +57,26 @@ test("decodes UTF-8, UTF-8 BOM, UTF-16 LE/BE BOM, and Korean legacy files", () =
   assert.equal(decodeAdif(Buffer.from([0xfe, 0xff, 0, 65])), "A");
   assert.equal(decodeAdif(Buffer.from([0xbe, 0xc8, 0xb3, 0xe7])), "안녕");
 });
+
+test("handles UTF-8 byte-length ADIF fields without swallowing the next tag", () => {
+  const byteField = (name, value) => `<${name}:${Buffer.byteLength(value, "utf8")}>${value}`;
+  const input = [
+    byteField("QTH", "서울"),
+    byteField("NAME", "홍길동"),
+    byteField("CALL", "JA1XYZ"),
+    byteField("QSO_DATE", "20260614"),
+    byteField("TIME_ON", "0842"),
+    byteField("BAND", "20m"),
+    byteField("MODE", "FT8"),
+    "<EOR>",
+    byteField("COMMENT", "부산📻"),
+    byteField("CALL", "HL1ABC"),
+    byteField("QTH", "대구"),
+  ].join("");
+  const { records, warnings } = parseAdif(input);
+  assert.deepEqual(records.map(r => r.call), ["JA1XYZ", "HL1ABC"]);
+  assert.equal(records[0].date, "2026-06-14");
+  assert.equal(records[0].band, "20m");
+  assert.equal(warnings.length, 1);
+  assert.ok(warnings[0].includes("<EOR>"));
+});

@@ -52,3 +52,14 @@ test('only full sheets are printable, and the remaining contacts stay queued', (
     }
   }
 });
+
+test('trims redundant trailing zeros from high-precision frequencies', () => {
+  assert.equal(sheet.formatFreq('14.074000'), '14.074');
+  assert.equal(sheet.formatFreq('14.074500'), '14.0745');
+  assert.equal(sheet.formatFreq('7.000000'), '7.000');
+  assert.equal(sheet.formatFreq('432.100000'), '432.100');
+  assert.equal(sheet.formatFreq('14.074123'), '14.074123');
+  assert.equal(sheet.formatFreq('14.2'), '14.2');
+  assert.equal(sheet.formatFreq('144'), '144');
+  assert.equal(sheet.formatFreq(''), '');
+});

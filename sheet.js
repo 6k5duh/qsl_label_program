@@ -53,11 +53,32 @@
     return element('span', 'qsl-caption', text);
   }
 
+  function formatFreq(freq) {
+    const raw = String(freq || '').trim();
+    const match = raw.match(/^(\d+)\.(\d+)$/);
+    if (!match || match[2].length <= 3) return raw;
+    const trimmed = match[2].replace(/0+$/, '');
+    return match[1] + '.' + trimmed.padEnd(3, '0');
+  }
+
+  function formatSigned(value) {
+    const num = correction(value);
+    return (num > 0 ? '+' : '') + num.toFixed(2);
+  }
+
+  function callClass(call) {
+    if (call.length >= 15) return 'qsl-call-xl';
+    if (call.length >= 12) return 'qsl-call-lg';
+    if (call.length >= 10) return 'qsl-call-md';
+    return '';
+  }
+
   function content(record) {
     const label = element('div', 'qsl-content');
     const destination = element('div', 'qsl-destination');
     const call = element('strong', 'qsl-call', record.call);
-    if (record.call.length > 15) call.classList.add('qsl-call-long');
+    const sizeClass = callClass(record.call);
+    if (sizeClass) call.classList.add(sizeClass);
     const top = element('div', 'qsl-top');
     top.append(caption('TO'), element('b', 'qsl-serial', record.serial || ''));
     destination.append(top, call);
@@ -69,7 +90,8 @@
       if (record.time) when.append(element('span', '', record.time + ' UTC'));
       label.append(when);
     }
-    const radio = [record.band, record.freq ? record.freq + ' MHz' : '', record.mode].filter(Boolean);
+    const freq = formatFreq(record.freq);
+    const radio = [record.band, freq ? freq + ' MHz' : '', record.mode].filter(Boolean);
     if (radio.length) label.append(element('div', 'qsl-radio', radio.join(' · ')));
 
     if (record.rstSent || record.rstRcvd || record.station) {
@@ -90,6 +112,30 @@
     return label;
   }
 
+  function calibrationBar(model, cal, firstY) {
+    const bar = element('div', 'qsl-test-bar');
+    if (firstY < 11) bar.classList.add('qsl-test-bar-bottom');
+    const meta = element(
+      'div',
+      'qsl-test-meta',
+      '폼텍 ' + model + ' 시험 인쇄 · X ' + formatSigned(cal.x) +
+      ' · Y ' + formatSigned(cal.y) + ' · dX ' + formatSigned(cal.dx) +
+      ' · dY ' + formatSigned(cal.dy) + ' mm'
+    );
+    const ruler = element('div', 'qsl-ruler');
+    const labels = element('div', 'qsl-ruler-labels');
+    labels.append(element('span', '', '0'), element('span', '', '50 mm'), element('span', '', '100 mm'));
+    const track = element('div', 'qsl-ruler-track');
+    for (let i = 0; i < 10; i += 1) {
+      const seg = element('i', 'qsl-ruler-seg');
+      if (i === 0 || i === 5) seg.classList.add('qsl-ruler-major');
+      track.append(seg);
+    }
+    ruler.append(labels, track);
+    bar.append(meta, ruler);
+    return bar;
+  }
+
   function calibrationSlot(slot, number, row, column) {
     slot.classList.add('qsl-target');
     slot.append(
@@ -99,11 +145,28 @@
     );
   }
 
+  function fitCallsigns(root) {
+    if (!root || typeof getComputedStyle !== 'function') return;
+    for (const el of root.querySelectorAll('.qsl-call')) {
+      el.style.fontSize = '';
+      if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 0.5) {
+        const px = parseFloat(getComputedStyle(el).fontSize);
+        if (Number.isFinite(px) && px > 0) {
+          const fitted = Math.max(9, px * (el.clientWidth / el.scrollWidth) * 0.97);
+          el.style.fontSize = fitted.toFixed(2) + 'px';
+        }
+      }
+    }
+  }
+
   function renderPage(records = [], cal = {}, { test = false, model = '3105' } = {}) {
     const stock = stocks[model];
     const sheet = element('div', 'label-sheet');
     sheet.dataset.model = model;
-    if (test) sheet.classList.add('qsl-test-sheet');
+    if (test) {
+      sheet.classList.add('qsl-test-sheet');
+      sheet.append(calibrationBar(model, cal, position(0, 0, cal, model).y));
+    }
     for (let i = 0; i < stock.rows * stock.columns; i += 1) {
       const row = Math.floor(i / stock.columns);
       const column = i % stock.columns;
@@ -125,7 +188,9 @@
     return sheet;
   }
 
-  const api = Object.freeze({ stock: stocks['3105'], stocks, batchPlan, position, fitsPage, renderPage });
+  const api = Object.freeze({
+    stock: stocks['3105'], stocks, batchPlan, position, fitsPage, formatFreq, fitCallsigns, renderPage,
+  });
   globalThis.QslSheet = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

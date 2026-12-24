@@ -141,13 +141,15 @@
     $("preview-title").textContent = mode === "sheet" ? "시트 미리보기" : "교신 목록";
     if (mode === "sheet") {
       $("paper").replaceChildren(QslSheet.renderPage(visible.map((r,i) => previewRecord(r,first+i)), cal, {model}));
+      QslSheet.fitCallsigns($("paper"));
       resizePaper();
     } else {
       const rows = visible.map((r, i) => {
         const label = !example && issued.get(recordKeys[first+i]);
         r = label?.record || r;
+        const freq = QslSheet.formatFreq(r.freq);
         const row = document.createElement("tr");
-        for (const text of [first + i + 1, r.call, [r.date, r.time].filter(Boolean).join(" / "), [r.band, r.freq && r.freq + " MHz"].filter(Boolean).join(" / "), r.mode, [r.rstSent || "—", r.rstRcvd || "—"].join(" / "), example ? "예제" : label ? "출력 완료" : "미출력", label?.record.serial || "—"]) {
+        for (const text of [first + i + 1, r.call, [r.date, r.time].filter(Boolean).join(" / "), [r.band, freq && freq + " MHz"].filter(Boolean).join(" / "), r.mode, [r.rstSent || "—", r.rstRcvd || "—"].join(" / "), example ? "예제" : label ? "출력 완료" : "미출력", label?.record.serial || "—"]) {
           const cell = row.insertCell();
           cell.textContent = text || "—";
         }
@@ -210,15 +212,28 @@
         pages.append(QslSheet.renderPage(items.slice(i,i+n), cal, {model:paperModel}));
       }
     }
-    $("print-pages").replaceChildren(pages);
+    const container = $("print-pages");
+    container.replaceChildren(pages);
+    if (!test) {
+      container.style.cssText = "display:block;position:fixed;visibility:hidden;left:-9999px;top:0";
+      QslSheet.fitCallsigns(container);
+      container.style.cssText = "";
+    }
     printPrepared = true;
     window.print();
   }
   function showResult(job) {
     currentJob = job;
     const entries = job.entries;
-    $("job-summary").textContent = job.source + " · 폼텍 " + job.model + " · " + entries.length + "건 · 첫 번호 " + entries[0].record.serial;
-    const incomplete = QslSheet.batchPlan(job.model, entries.length).remainder > 0;
+    const plan = QslSheet.batchPlan(job.model, entries.length);
+    const countText = plan.sheets && !plan.remainder
+      ? plan.sheets + "장 (" + entries.length + "건)"
+      : entries.length + "건";
+    const firstSerial = entries[0].record.serial;
+    const lastSerial = entries[entries.length - 1].record.serial;
+    const range = entries.length > 1 ? firstSerial + " ~ " + lastSerial : firstSerial;
+    $("job-summary").textContent = job.source + " · 폼텍 " + job.model + " · " + countText + " · " + range;
+    const incomplete = plan.remainder > 0;
     $("retry-job").disabled = incomplete;
     $("job-error").textContent = incomplete
       ? "이전 버전의 미완성 시트입니다. 이미 인쇄했다면 완료를, 인쇄 전이면 출력 취소를 눌러 대기열로 옮기세요." : "";
@@ -255,6 +270,10 @@
       }
     } finally { busy = false; refresh(); }
   }
+  $("result-dialog").addEventListener("cancel", (event) => {
+    event.preventDefault();
+    $("job-error").textContent = "출력 완료 또는 출력 취소를 선택하세요.";
+  });
   $("finish-job").onclick = () => finishJob(true);
   $("discard-job").onclick = () => finishJob(false);
   $("retry-job").onclick = async () => {
@@ -326,6 +345,9 @@
     onImport: loadRecords
   });
   $("clear").onclick = async () => {
+    if (!example && records.length && !window.confirm("현재 인쇄 대기열의 교신 " + records.length.toLocaleString("ko-KR") + "건을 모두 비울까요?")) {
+      return;
+    }
     ++importRevision;
     try {
       await QslIssues.clearQueue();
